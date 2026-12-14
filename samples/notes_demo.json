@@ -1,0 +1,13 @@
+{
+  "tuning": "standard",
+  "window_sec": 2.0,
+  "top_n": 3,
+  "notes": [
+    { "string": 2, "fret": 1, "start": 0.0, "duration": 0.5 },
+    { "string": 1, "fret": 0, "start": 0.5, "duration": 0.5 },
+    { "string": 1, "fret": 3, "start": 1.0, "duration": 0.5 },
+    { "string": 1, "fret": 5, "start": 2.2, "duration": 0.5 },
+    { "string": 2, "fret": 1, "start": 2.7, "duration": 0.5 },
+    { "string": 1, "fret": 0, "start": 3.2, "duration": 0.5 }
+  ]
+}

@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PYGuitar · 和弦時間軸 & 指板</title>
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e2230; --line:#2a2f3d;
+    --txt:#e6e8ee; --muted:#8b93a7; --accent:#6ea8fe; --accent2:#a78bfa; --chip:#232838;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);
+       font-family:"Segoe UI",system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;}
+  header{padding:20px 24px;border-bottom:1px solid var(--line);background:var(--panel);}
+  h1{margin:0 0 4px;font-size:20px;letter-spacing:.5px}
+  .sub{color:var(--muted);font-size:13px}
+  .controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+  input,select{background:var(--panel2);border:1px solid var(--line);color:var(--txt);
+       padding:9px 12px;border-radius:8px;font-size:14px;outline:none}
+  input.url{flex:1;min-width:240px}
+  button{background:var(--accent);color:#0b1020;border:0;padding:9px 16px;border-radius:8px;
+       font-weight:600;cursor:pointer;font-size:14px}
+  button.ghost{background:var(--panel2);color:var(--txt);border:1px solid var(--line)}
+  button.mini{padding:5px 10px;font-size:13px}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .tabs{display:flex;gap:6px;margin-top:14px}
+  .tabs .t{padding:7px 14px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);
+       color:var(--muted);cursor:pointer;font-size:13px;font-weight:600}
+  .tabs .t.on{background:var(--accent);color:#0b1020;border-color:var(--accent)}
+  .msg{margin-top:10px;font-size:13px}.msg.err{color:#f87171}
+  main{padding:22px 24px}
+  .legend{color:var(--muted);font-size:12px;margin:0 0 14px}
+  .track{display:flex;gap:12px;overflow-x:auto;padding-bottom:16px}
+  .seg{flex:0 0 190px;background:var(--panel);border:1px solid var(--line);border-radius:12px;
+       padding:14px;display:flex;flex-direction:column;gap:10px}
+  .seg .time{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .chord{font-size:26px;font-weight:700}.chord .q{color:var(--accent2);font-size:16px;font-weight:600;margin-left:4px}
+  .alts{display:flex;flex-direction:column;gap:5px}
+  .alt{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+  .alt .bar{flex:1;height:5px;background:var(--chip);border-radius:3px;overflow:hidden}
+  .alt .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+  .notes{display:flex;flex-wrap:wrap;gap:5px}
+  .note{background:var(--chip);border:1px solid var(--line);color:#cdd3e4;padding:2px 7px;
+       border-radius:999px;font-size:11px;font-variant-numeric:tabular-nums}
+  /* 指板 */
+  .fbbar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+  .scaleName{font-size:17px;font-weight:700}
+  .scaleName b{color:var(--accent2)}
+  .posctl{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:13px}
+  .play{display:flex;gap:10px;align-items:center;margin-bottom:12px}
+  .play input[type=range]{flex:1;min-width:200px}
+  .tnow{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;min-width:48px}
+  .fbwrap{overflow-x:auto;background:#efe9dc;border-radius:12px;padding:6px}
+  .lgd{display:flex;gap:16px;margin-top:10px;color:var(--muted);font-size:12px;flex-wrap:wrap}
+  .lgd span{display:inline-flex;align-items:center;gap:6px}
+  .dot{width:13px;height:13px;border-radius:50%;display:inline-block}
+  .empty{color:var(--muted);text-align:center;padding:60px 0}
+  .spinner{width:16px;height:16px;border:2px solid #0b1020;border-top-color:transparent;border-radius:50%;
+       display:inline-block;animation:spin .7s linear infinite;vertical-align:-3px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🎸 PYGuitar · 和弦時間軸 &amp; 指板</h1>
+    <div class="sub">輸入 YouTube 電吉他 solo 網址 → 辨識六線譜 → 音高、候選和弦、指板把位/音階指形</div>
+    <div class="controls">
+      <input class="url" v-model="url" placeholder="https://www.youtube.com/watch?v=..." />
+      <select v-model="tuning">
+        <option value="standard">標準調弦</option><option value="drop_d">Drop D</option>
+        <option value="eb_standard">降半音</option>
+      </select>
+      <button :disabled="loading" @click="analyze"><span v-if="loading" class="spinner"></span>{{ loading?' 辨識中…':'分析影片' }}</button>
+      <button class="ghost" :disabled="loading" @click="loadDemo">載入範例</button>
+    </div>
+    <div class="tabs" v-if="hasData">
+      <div class="t" :class="{on:view==='timeline'}" @click="view='timeline'">和弦時間軸</div>
+      <div class="t" :class="{on:view==='fret'}" @click="view='fret'">指板</div>
+    </div>
+    <div v-if="error" class="msg err">{{ error }}</div>
+    <div v-else-if="loading" class="msg">影片下載＋辨識需數分鐘，請稍候…</div>
+  </header>
+
+  <main>
+    <div v-if="!hasData" class="empty">尚無資料。按「載入範例」看效果，或貼上網址分析。</div>
+
+    <!-- 和弦時間軸 -->
+    <div v-show="hasData && view==='timeline'">
+      <p class="legend">調弦：{{ tuning }} ·　{{ segments.length }} 段 ·　每段最可能的和弦與次佳候選</p>
+      <div class="track">
+        <div class="seg" v-for="(seg,i) in segments" :key="i">
+          <div class="time">{{ fmt(seg.start) }} – {{ fmt(seg.end) }}</div>
+          <div v-if="seg.chords.length" class="chord">{{ root(seg.chords[0].name) }}<span class="q">{{ qual(seg.chords[0].name) }}</span></div>
+          <div v-else class="chord" style="color:var(--muted);font-size:16px">—</div>
+          <div class="alts"><div class="alt" v-for="c in seg.chords.slice(1)" :key="c.name">
+            <span style="width:62px">{{ c.name }}</span><span class="bar"><i :style="{width:(c.score*100)+'%'}"></i></span>
+          </div></div>
+          <div class="notes"><span class="note" v-for="(n,j) in seg.notes" :key="j">{{ n }}</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 指板 -->
+    <div v-show="hasData && view==='fret'">
+      <div class="fbbar">
+        <div class="scaleName" v-if="scale">偵測音階：<b>{{ scale.name }}</b> <span style="color:var(--muted);font-size:13px">(信心 {{ scale.confidence }})</span></div>
+        <div class="posctl">把位：第
+          <button class="mini ghost" @click="position=Math.max(0,position-1)">◀</button>
+          <b style="color:var(--txt)">{{ position }}</b>
+          <button class="mini ghost" @click="position=Math.min(19,position+1)">▶</button>
+          品起（{{ position }}–{{ position+4 }} 格盒）
+        </div>
+      </div>
+      <div class="play">
+        <button class="mini" @click="togglePlay">{{ playing?'⏸ 暫停':'▶ 播放' }}</button>
+        <input type="range" min="0" :max="duration" step="0.05" v-model.number="t" @input="playing=false" />
+        <span class="tnow">{{ fmt(t) }}</span>
+      </div>
+      <div class="fbwrap">
+        <svg :width="fbW" :height="fbH">
+          <!-- 把位盒 -->
+          <rect :x="wireX(position)" :y="Y0-14" :width="wireX(position+5)-wireX(position)" :height="5*SG+28"
+                fill="rgba(110,168,254,0.10)" stroke="rgba(110,168,254,0.5)" stroke-dasharray="4 3" rx="6"/>
+          <!-- 弦線 -->
+          <line v-for="s in 6" :key="'s'+s" :x1="X0-22" :x2="fbW-10" :y1="stringY(s)" :y2="stringY(s)" stroke="#9c8f74" stroke-width="1.4"/>
+          <!-- 琴衍 -->
+          <line v-for="f in 25" :key="'w'+f" :x1="wireX(f-1)" :x2="wireX(f-1)" :y1="Y0-2" :y2="stringY(6)+2"
+                :stroke="(f-1)===0?'#3a3222':'#b7ab90'" :stroke-width="(f-1)===0?4:1.3"/>
+          <!-- 指板記號點 -->
+          <template v-for="f in inlays"><circle :key="'i'+f" :cx="fretX(f)" :cy="(stringY(3)+stringY(4))/2" r="4" fill="#cdbf9f"/></template>
+          <template v-for="f in dblInlays">
+            <circle :key="'d1'+f" :cx="fretX(f)" :cy="(stringY(2)+stringY(3))/2" r="4" fill="#cdbf9f"/>
+            <circle :key="'d2'+f" :cx="fretX(f)" :cy="(stringY(4)+stringY(5))/2" r="4" fill="#cdbf9f"/>
+          </template>
+          <!-- 音階記號(淺色) -->
+          <g v-for="m in markers" :key="m.k">
+            <circle :cx="m.x" :cy="m.y" :r="m.inBox?11:7"
+                    :fill="m.fill" :stroke="m.isRoot?'#7a5cff':'none'" :stroke-width="m.isRoot?2:0"/>
+            <text v-if="m.inBox" :x="m.x" :y="m.y+4" text-anchor="middle" font-size="11" font-weight="700"
+                  :fill="m.isRoot?'#3b2a9e':'#1f3a6b'">{{ m.name }}</text>
+          </g>
+          <!-- 當前彈奏(深色) -->
+          <g v-for="c in current" :key="c.k">
+            <circle :cx="c.x" :cy="c.y" r="13" fill="#11162a" stroke="#ffd166" stroke-width="2"/>
+            <text :x="c.x" :y="c.y+4" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">{{ c.name }}</text>
+          </g>
+          <!-- 品格數字 -->
+          <text v-for="f in 24" :key="'n'+f" :x="fretX(f)" :y="stringY(6)+26" text-anchor="middle" font-size="11" fill="#8a7f68">{{ f }}</text>
+        </svg>
+      </div>
+      <div class="lgd">
+        <span><i class="dot" style="background:#a7c7ff"></i>指形盒內音階音</span>
+        <span><i class="dot" style="background:#a7c7ff;border:2px solid #7a5cff"></i>根音</span>
+        <span><i class="dot" style="background:rgba(120,140,170,.35)"></i>其餘同音階音</span>
+        <span><i class="dot" style="background:#11162a;border:2px solid #ffd166"></i>正在彈奏</span>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+const { createApp, ref, computed, nextTick } = Vue;
+const NOTE=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+createApp({
+  setup(){
+    const url=ref('https://www.youtube.com/watch?v=9XBzq1I0PAk');
+    const tuning=ref('standard'), loading=ref(false), error=ref(''), view=ref('timeline');
+    const segments=ref([]), notes=ref([]), scale=ref(null), position=ref(0), openStrings=ref([64,59,55,50,45,40]);
+    const t=ref(0), playing=ref(false); let timer=null;
+    const hasData=computed(()=>segments.value.length>0);
+    const duration=computed(()=> notes.value.length? Math.ceil(notes.value[notes.value.length-1].start+1):1);
+
+    const fmt=s=>`${Math.floor(s/60)}:${(s%60).toFixed(1).padStart(4,'0')}`;
+    const root=n=>n.split(' ')[0], qual=n=>n.split(' ')[1]||'';
+    const apply=d=>{ tuning.value=d.tuning||'standard'; segments.value=d.segments||[]; notes.value=d.notes||[];
+      scale.value=d.scale||null; position.value=d.position||0; openStrings.value=d.open_strings&&d.open_strings.length?d.open_strings:[64,59,55,50,45,40]; t.value=0; };
+
+    const analyze=async()=>{ error.value=''; loading.value=true; reset();
+      try{ const r=await fetch('/analyze/video',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({url:url.value,tuning:tuning.value,window_sec:2.0})});
+        if(!r.ok) throw new Error('HTTP '+r.status+'：'+(await r.text())); apply(await r.json());
+      }catch(e){ error.value='分析失敗：'+e.message; } finally{ loading.value=false; } };
+    const loadDemo=async()=>{ error.value='';
+      try{ const r=await fetch('sample_result.json'); apply(await r.json()); }
+      catch(e){ error.value='載入範例失敗：'+e.message; } };
+    const reset=()=>{ segments.value=[]; notes.value=[]; scale.value=null; stop(); };
+
+    // 幾何
+    const X0=50,FW=40,Y0=30,SG=27;
+    const fbW=computed(()=>X0+24*FW+30), fbH=computed(()=>Y0+5*SG+40);
+    const wireX=f=>X0+f*FW, fretX=f=>f===0?X0-22:X0+(f-0.5)*FW, stringY=s=>Y0+(s-1)*SG;
+    const inlays=[3,5,7,9,15,17,19,21], dblInlays=[12,24];
+
+    // 音階記號
+    const markers=computed(()=>{
+      if(!scale.value) return [];
+      const pcs=scale.value.scale_pcs, rootpc=scale.value.root_pc, out=[];
+      for(let s=1;s<=6;s++) for(let f=0;f<=24;f++){
+        const pc=((openStrings.value[s-1]+f)%12+12)%12;
+        if(!pcs.includes(pc)) continue;
+        const inBox=f>=position.value && f<=position.value+4;
+        const isRoot=pc===rootpc;
+        let fill;
+        if(inBox) fill=isRoot?'#c9b6ff':'#a7c7ff';
+        else fill=isRoot?'rgba(150,120,255,.3)':'rgba(120,140,170,.32)';
+        out.push({k:s+'-'+f, x:fretX(f), y:stringY(s), inBox, isRoot, fill, name:NOTE[pc]});
+      }
+      return out;
+    });
+    // 當前彈奏音(深色)
+    const current=computed(()=>{
+      if(!notes.value.length) return [];
+      let act=null;
+      for(const n of notes.value){ if(n.start<=t.value+1e-6) act=n.start; else break; }
+      if(act===null) return [];
+      return notes.value.filter(n=>Math.abs(n.start-act)<0.06)
+        .map(n=>({k:'c'+n.string+'-'+n.fret+'-'+n.start, x:fretX(n.fret), y:stringY(n.string), name:NOTE[n.midi%12]}));
+    });
+
+    const stop=()=>{ playing.value=false; if(timer){clearInterval(timer);timer=null;} };
+    const togglePlay=()=>{ if(playing.value){stop();return;}
+      if(t.value>=duration.value-0.05) t.value=0; playing.value=true;
+      timer=setInterval(()=>{ t.value=Math.round((t.value+0.05)*100)/100; if(t.value>=duration.value){stop();} },50); };
+
+    return { url,tuning,loading,error,view,segments,notes,scale,position,hasData,duration,t,playing,
+      fmt,root,qual,analyze,loadDemo,togglePlay,
+      fbW,fbH,X0,Y0,SG,wireX,fretX,stringY,inlays,dblInlays,markers,current };
+  }
+}).mount('#app');
+</script>
+</body>
+</html>

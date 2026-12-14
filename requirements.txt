@@ -1,0 +1,11 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pydantic>=2.6
+yt-dlp>=2024.0
+opencv-python-headless>=4.9
+numpy>=1.26
+
+# 數字辨識（HOG 特徵 + SVM 分類器）
+scikit-learn>=1.4
+scikit-image>=0.22
+joblib>=1.3

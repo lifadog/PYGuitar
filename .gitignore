@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# 下載的影片 / 抽幀暫存
+downloads/
+frames/
+*.mp4
+*.webm
+*.m4a
+
+# IDE
+.vscode/
+.idea/
